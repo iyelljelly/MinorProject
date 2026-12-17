@@ -1,0 +1,884 @@
+// =============================================================================
+// MISSI — Management & Intelligent Sneaker Store Interface (67 Sneakers Solo)
+// Prisma schema: 27 classes / entities (Section 3 of the Kiro master spec)
+//
+// Lecturer revisions honoured:
+//   - NO DropVoting, InsightTren, Laporan, Pembayaran, ProgramLoyalitas, Notifikasi tables
+//   - Ulasan links ONLY to DetailPesanan (1 ── 0..1)
+//   - KlaimRetur links to Pesanan (1 ── 0..*)
+//   - Pengiriman is 1..* per Pesanan
+//   - Refund is 0..1 per KlaimRetur and 0..1 per Komplain (UNIQUE FKs on Refund)
+//   - Every staff FK references AkunTim.idAkunTim
+//
+// Enum convention: Prisma enum identifiers cannot contain spaces or symbols, so each
+// value uses a PascalCase identifier and @map(...) stores the exact spec label in the
+// database (e.g. StaffStore -> "Staff Store"). UI labels live in src/lib/enum-labels.ts.
+//
+// SQLite notes: native enums require Prisma >= 6.2. SQLite has no DATE type, so the
+// spec's Date attributes (estimasiTiba, tanggalTransfer, periodeAnalisis) are DateTime
+// values normalised to 00:00 local time by the application.
+// =============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// =============================================================================
+// ENUMS
+// =============================================================================
+
+enum PeranAkun {
+  Owner
+  Admin
+  StaffStore @map("Staff Store")
+}
+
+enum StatusAkun {
+  Aktif
+  Nonaktif
+}
+
+enum StatusVerifikasi {
+  BelumVerifikasi @map("Belum Verifikasi")
+  Terverifikasi
+}
+
+enum StatusProduk {
+  Ready
+  PreOrder @map("Pre-Order")
+}
+
+enum StatusPublikasi {
+  Tampil
+  Disembunyikan
+}
+
+enum MetodePenerimaan {
+  KirimKeAlamat @map("Kirim ke Alamat")
+  AmbilDiStore  @map("Ambil di Store")
+}
+
+enum StatusPesanan {
+  MenungguPembayaran    @map("Menunggu Pembayaran")
+  MenungguVerifikasi    @map("Menunggu Verifikasi")
+  PembayaranTidakSesuai @map("Pembayaran Tidak Sesuai")
+  Kedaluwarsa
+  MenungguBarangDatang  @map("Menunggu Barang Datang")
+  SiapDiproses          @map("Siap Diproses")
+  SiapDikirim           @map("Siap Dikirim")
+  SiapDiambil           @map("Siap Diambil")
+  Dikirim
+  Selesai
+  Dibatalkan
+}
+
+enum StatusPembayaran {
+  BelumBayar         @map("Belum Bayar")
+  MenungguVerifikasi @map("Menunggu Verifikasi")
+  Sesuai
+  TidakSesuai        @map("Tidak Sesuai")
+}
+
+enum StatusItemPesanan {
+  MenungguQC        @map("Menunggu QC")
+  LolosQC           @map("Lolos QC")
+  QCGagal           @map("QC Gagal")
+  MenungguPengganti @map("Menunggu Pengganti")
+}
+
+enum KesesuaianUkuran {
+  Kekecilan
+  Pas
+  Kebesaran
+}
+
+enum HasilQC {
+  Lulus
+  Gagal
+}
+
+enum JenisPengiriman {
+  PengirimanAwal           @map("Pengiriman Awal")
+  PengirimanPenggantiRetur @map("Pengiriman Pengganti Retur")
+  AmbilDiStore             @map("Ambil di Store")
+}
+
+enum StatusPengiriman {
+  SiapDiambil @map("Siap Diambil")
+  Dikirim
+  Diterima
+}
+
+enum JenisKlaim {
+  TukarUkuran        @map("Tukar Ukuran")
+  GaransiBarangCacat @map("Garansi Barang Cacat")
+}
+
+enum StatusKlaim {
+  MenungguPengecekan  @map("Menunggu Pengecekan")
+  MenungguBarangRetur @map("Menunggu Barang Retur")
+  BarangDiterima      @map("Barang Diterima")
+  PenggantiDikirim    @map("Pengganti Dikirim")
+  MenungguRefund      @map("Menunggu Refund")
+  Ditolak
+  Selesai
+}
+
+enum KategoriKomplain {
+  Produk
+  Pengiriman
+  Pembayaran
+  Pelayanan
+  Lainnya
+}
+
+enum StatusKomplain {
+  Baru
+  DiprosesAdmin     @map("Diproses Admin")
+  DieskalasiKeOwner @map("Dieskalasi ke Owner")
+  MenungguRefund    @map("Menunggu Refund")
+  Selesai
+}
+
+enum SumberRefund {
+  PembayaranTidakSesuai @map("Pembayaran Tidak Sesuai")
+  KelebihanTransfer     @map("Kelebihan Transfer")
+  TransferKedaluwarsa   @map("Transfer Kedaluwarsa")
+  QCGagal               @map("QC Gagal")
+  Retur
+  OngkirRetur           @map("Ongkir Retur")
+  Komplain
+}
+
+enum StatusRefund {
+  MenungguRefund @map("Menunggu Refund")
+  RefundSelesai  @map("Refund Selesai")
+}
+
+enum StatusRencana {
+  MenungguPersetujuan @map("Menunggu Persetujuan")
+  Disetujui
+  DisetujuiSebagian   @map("Disetujui Sebagian")
+  Ditolak
+}
+
+enum LabelHype {
+  Hot
+  Warm
+  Cold
+}
+
+enum StatusItemRestock {
+  Menunggu
+  Disetujui
+  Ditolak
+}
+
+enum StatusVoting {
+  Aktif
+  Selesai
+}
+
+enum TipeKampanye {
+  PromoDiskon   @map("Promo Diskon")
+  LoyalitasPoin @map("Loyalitas & Poin")
+  HadiahVoucher @map("Hadiah & Voucher")
+  Referral
+}
+
+enum JenisPromo {
+  Persentase
+  Nominal
+}
+
+enum StatusKampanye {
+  Terjadwal
+  Berjalan
+  Berakhir
+  Aktif
+  Nonaktif
+}
+
+enum StatusNotifikasi {
+  BelumDikirim @map("Belum Dikirim")
+  Terkirim
+}
+
+enum JenisVoucher {
+  PotonganHarga  @map("Potongan Harga")
+  GratisOngkir   @map("Gratis Ongkir")
+  KaosKakiGratis @map("Kaos Kaki Gratis")
+}
+
+enum StatusReward {
+  Tersedia
+  Habis
+  Nonaktif
+}
+
+enum SumberVoucher {
+  PenukaranPoin  @map("Penukaran Poin")
+  PemberianAdmin @map("Pemberian Admin")
+}
+
+enum StatusVoucher {
+  SiapDiklaim  @map("Siap Diklaim")
+  SudahDiklaim @map("Sudah Diklaim")
+  Kedaluwarsa
+}
+
+enum JenisTransaksiPoin {
+  Perolehan
+  Penukaran
+  Pengembalian
+  BonusReferral  @map("Bonus Referral")
+  PemberianAdmin @map("Pemberian Admin")
+}
+
+// =============================================================================
+// AREA 1 — Pengguna, Akun Tim, Referral & Keranjang
+// =============================================================================
+
+/// 1. AkunTim — Owner / Admin / Staff Store accounts.
+/// Methods: tambahAnggota(), ubahAnggota(), nonaktifkanAnggota()
+model AkunTim {
+  idAkunTim     String     @id @default(cuid())
+  idPembuat     String?
+  nama          String
+  email         String     @unique
+  noWhatsApp    String
+  password      String
+  peran         PeranAkun
+  statusAkun    StatusAkun @default(Aktif)
+  tanggalDibuat DateTime   @default(now())
+
+  pembuat       AkunTim?  @relation("PembuatAkunTim", fields: [idPembuat], references: [idAkunTim], onDelete: SetNull)
+  anggotaDibuat AkunTim[] @relation("PembuatAkunTim")
+
+  produkDikelola        Produk[]          @relation("AdminProduk")
+  pesananDiverifikasi   Pesanan[]         @relation("AdminVerifikasiPesanan")
+  qcDilakukan           QualityControl[]  @relation("StaffQC")
+  pengirimanDitangani   Pengiriman[]      @relation("StaffPengiriman")
+  klaimDitangani        KlaimRetur[]      @relation("StaffKlaim")
+  komplainDitanganiAdmin Komplain[]       @relation("AdminKomplain")
+  komplainDitanganiOwner Komplain[]       @relation("OwnerKomplain")
+  refundDiproses        Refund[]          @relation("AdminRefund")
+  rencanaRestock        RencanaRestock[]  @relation("OwnerRestock")
+  kandidatVoting        KandidatVoting[]  @relation("AdminVoting")
+  kampanyeDibuat        Kampanye[]        @relation("PembuatKampanye")
+  voucherDiberikan      VoucherCustomer[] @relation("AdminPemberiVoucher")
+  poinDiberikan         TransaksiPoin[]   @relation("AdminPemberiPoin")
+
+  @@index([peran, statusAkun])
+}
+
+/// 2. Customer — registered shopper with onboarding ("Kenalan Dulu"), tier, points, referral.
+/// Methods: daftar(), verifikasiEmail(token), kirimUlangVerifikasi(), bagikanKodeReferral(),
+///          validasiKodeReferral(kode), perbaruiSaldoPoin(jumlah), perbaruiTier()
+model Customer {
+  idCustomer       String           @id @default(cuid())
+  idTier           String
+  idPereferral     String?
+  kodeReferral     String           @unique
+  nama             String
+  email            String           @unique
+  noWhatsApp       String
+  password         String
+  ukuranSepatu     Decimal
+  brandFavorit     String
+  gayaSepatu       String
+  statusVerifikasi StatusVerifikasi @default(BelumVerifikasi)
+  statusAkun       StatusAkun       @default(Aktif)
+  saldoPoin        Int              @default(0)
+  tanggalDaftar    DateTime         @default(now())
+
+  tier       Tier       @relation(fields: [idTier], references: [idTier])
+  pereferral Customer?  @relation("ReferralCustomer", fields: [idPereferral], references: [idCustomer], onDelete: SetNull)
+  direferral Customer[] @relation("ReferralCustomer")
+
+  alamat         Alamat[]
+  keranjang      Keranjang?
+  pesanan        Pesanan[]
+  klaimRetur     KlaimRetur[]
+  komplain       Komplain[]
+  vote           Vote[]
+  rekomendasi    Rekomendasi[]
+  targetKampanye TargetKampanye[]
+  voucher        VoucherCustomer[]
+  transaksiPoin  TransaksiPoin[]
+
+  @@index([idTier])
+  @@index([idPereferral])
+}
+
+/// 3. Alamat — composition of Customer (1 ◆── 0..*).
+/// Methods: tambahAlamat(), ubahAlamat(), validasiAlamat()
+model Alamat {
+  idAlamat      String  @id @default(cuid())
+  idCustomer    String
+  namaPenerima  String
+  noHPPenerima  String
+  alamatLengkap String
+  kota          String
+  kodePos       String
+  isAlamatUtama Boolean @default(false)
+
+  customer Customer  @relation(fields: [idCustomer], references: [idCustomer], onDelete: Cascade)
+  pesanan  Pesanan[]
+
+  @@index([idCustomer])
+}
+
+/// 4. Keranjang — composition of Customer (1 ◆── 0..1).
+/// Methods: tambahItem(idUkuranProduk, qty), hapusItem(idItemKeranjang), hitungSubtotal(), kosongkan()
+model Keranjang {
+  idKeranjang       String   @id @default(cuid())
+  idCustomer        String   @unique
+  tanggalDiperbarui DateTime @default(now()) @updatedAt
+
+  customer Customer        @relation(fields: [idCustomer], references: [idCustomer], onDelete: Cascade)
+  items    ItemKeranjang[]
+}
+
+/// 5. ItemKeranjang — composition of Keranjang (1 ◆── 0..*).
+/// Methods: ubahJumlah(jumlah)
+model ItemKeranjang {
+  idItemKeranjang String @id @default(cuid())
+  idKeranjang     String
+  idUkuranProduk  String
+  jumlah          Int    @default(1)
+
+  keranjang    Keranjang    @relation(fields: [idKeranjang], references: [idKeranjang], onDelete: Cascade)
+  ukuranProduk UkuranProduk @relation(fields: [idUkuranProduk], references: [idUkuranProduk], onDelete: Cascade)
+
+  @@unique([idKeranjang, idUkuranProduk])
+}
+
+// =============================================================================
+// AREA 2 — Katalog Produk, Pesanan (incl. Pembayaran) & Ulasan
+// =============================================================================
+
+/// 6. Produk — sneaker article synced from the vendor POS.
+/// Methods: ambilArtikelVendor(), tambahProduk(), ubahProduk(), sembunyikanProduk()
+model Produk {
+  idProduk          String          @id @default(cuid())
+  idAdmin           String
+  kodeArtikelVendor String          @unique
+  brand             String
+  namaModel         String
+  kategori          String
+  warna             String
+  harga             Decimal
+  deskripsi         String
+  foto              String
+  statusProduk      StatusProduk    @default(Ready)
+  /// Date (stored as DateTime at 00:00)
+  estimasiTiba      DateTime?
+  statusPublikasi   StatusPublikasi @default(Tampil)
+
+  admin          AkunTim          @relation("AdminProduk", fields: [idAdmin], references: [idAkunTim])
+  ukuran         UkuranProduk[]
+  produkKampanye ProdukKampanye[]
+  detailRestock  DetailRestock[]
+  rekomendasi    Rekomendasi[]
+
+  @@index([brand])
+  @@index([statusPublikasi, statusProduk])
+}
+
+/// 7. UkuranProduk — composition of Produk (1 ◆── 1..*). One row per EU size.
+/// Methods: sinkronStokVendor(), cekKetersediaan(qty), reservasiStok(qty), lepasReservasi(qty)
+model UkuranProduk {
+  idUkuranProduk  String   @id @default(cuid())
+  idProduk        String
+  ukuran          Decimal
+  stok            Int      @default(0)
+  stokDireservasi Int      @default(0)
+  terakhirSinkron DateTime @default(now())
+
+  produk        Produk          @relation(fields: [idProduk], references: [idProduk], onDelete: Cascade)
+  itemKeranjang ItemKeranjang[]
+  detailPesanan DetailPesanan[]
+
+  @@unique([idProduk, ukuran])
+}
+
+/// 8. Pesanan — order incl. the 1-to-1 payment status, transfer fields and proof (no Pembayaran table).
+/// Methods: buatPesanan(), hitungTotal(), terapkanKampanye(kode), terapkanVoucher(kode),
+///          kirimBuktiPembayaran(), verifikasiPembayaran(sesuai, alasan), ubahStatus(status),
+///          konfirmasiDiterima(), batalkan()
+model Pesanan {
+  idPesanan              String           @id @default(cuid())
+  idCustomer             String
+  idAlamat               String?
+  idKampanye             String?
+  idVoucher              String?
+  idAdminVerifikasi      String?
+  nomorPesanan           String           @unique
+  tanggalPesanan         DateTime         @default(now())
+  metodePenerimaan       MetodePenerimaan
+  kurir                  String?
+  ongkir                 Decimal          @default(0)
+  subtotal               Decimal
+  kodePromo              String?
+  potonganPromo          Decimal          @default(0)
+  potonganVoucher        Decimal          @default(0)
+  totalBayar             Decimal
+  statusPesanan          StatusPesanan    @default(MenungguPembayaran)
+  statusPembayaran       StatusPembayaran @default(BelumBayar)
+  bankPengirim           String?
+  namaPengirim           String?
+  nominalTransfer        Decimal?
+  /// Date (stored as DateTime at 00:00)
+  tanggalTransfer        DateTime?
+  buktiTransfer          String?
+  alasanTidakSesuai      String?
+  tanggalKonfirmasiBayar DateTime?
+  batasPembayaran        DateTime
+  waktuPenerimaan        DateTime?
+
+  customer        Customer         @relation(fields: [idCustomer], references: [idCustomer])
+  alamat          Alamat?          @relation(fields: [idAlamat], references: [idAlamat], onDelete: SetNull)
+  kampanye        Kampanye?        @relation(fields: [idKampanye], references: [idKampanye], onDelete: SetNull)
+  voucher         VoucherCustomer? @relation(fields: [idVoucher], references: [idVoucher], onDelete: SetNull)
+  adminVerifikasi AkunTim?         @relation("AdminVerifikasiPesanan", fields: [idAdminVerifikasi], references: [idAkunTim], onDelete: SetNull)
+
+  detail        DetailPesanan[]
+  pengiriman    Pengiriman[]
+  klaimRetur    KlaimRetur[]
+  komplain      Komplain[]
+  refund        Refund[]
+  transaksiPoin TransaksiPoin[]
+
+  @@index([idCustomer])
+  @@index([statusPesanan])
+  @@index([statusPembayaran])
+  @@index([tanggalPesanan])
+}
+
+/// 9. DetailPesanan — composition of Pesanan (1 ◆── 1..*).
+/// Methods: hitungSubtotal(), gantiUnit()
+model DetailPesanan {
+  idDetailPesanan String            @id @default(cuid())
+  idPesanan       String
+  idUkuranProduk  String
+  jumlah          Int
+  hargaSatuan     Decimal
+  subtotalItem    Decimal
+  statusItem      StatusItemPesanan @default(MenungguQC)
+
+  pesanan        Pesanan          @relation(fields: [idPesanan], references: [idPesanan], onDelete: Cascade)
+  ukuranProduk   UkuranProduk     @relation(fields: [idUkuranProduk], references: [idUkuranProduk])
+  ulasan         Ulasan?
+  qualityControl QualityControl[]
+
+  @@index([idPesanan])
+  @@index([idUkuranProduk])
+}
+
+/// 10. Ulasan — ONLY connected to DetailPesanan (1 ── 0..1). Customer and Produk are resolved
+/// through DetailPesanan → Pesanan → Customer and DetailPesanan → UkuranProduk → Produk.
+/// Methods: kirimUlasan(), validasiUlasan()
+model Ulasan {
+  idUlasan          String           @id @default(cuid())
+  idDetailPesanan   String           @unique
+  /// 1..5 (validated in validasiUlasan())
+  rating            Int
+  kesesuaianUkuran  KesesuaianUkuran
+  komentar          String
+  fotoUlasan        String?
+  tanggalUlasan     DateTime         @default(now())
+
+  detailPesanan DetailPesanan @relation(fields: [idDetailPesanan], references: [idDetailPesanan], onDelete: Cascade)
+}
+
+// =============================================================================
+// AREA 3 — Operasional Store: QC, Pengiriman, Retur, Komplain & Refund
+// =============================================================================
+
+/// 11. QualityControl — 6-point physical QC with photo proof.
+/// fotoQC stores a JSON array of image paths (minimum 2 photos, enforced in simpanHasilQC()).
+/// Methods: simpanHasilQC(), tentukanHasil()
+model QualityControl {
+  idQC             String   @id @default(cuid())
+  idDetailPesanan  String
+  idKlaim          String?
+  idStaff          String
+  tanggalQC        DateTime @default(now())
+  cekArtikelUkuran Boolean
+  cekKondisiBox    Boolean
+  cekJahitanLem    Boolean
+  cekKondisiSol    Boolean
+  cekKebersihan    Boolean
+  cekAksesori      Boolean
+  fotoQC           String
+  hasilQC          HasilQC
+  catatanQC        String?
+
+  detailPesanan DetailPesanan @relation(fields: [idDetailPesanan], references: [idDetailPesanan], onDelete: Cascade)
+  klaim         KlaimRetur?   @relation(fields: [idKlaim], references: [idKlaim], onDelete: SetNull)
+  staff         AkunTim       @relation("StaffQC", fields: [idStaff], references: [idAkunTim])
+
+  @@index([idDetailPesanan])
+  @@index([idKlaim])
+}
+
+/// 12. Pengiriman — Pesanan 1 ── 1..* Pengiriman (initial shipment, replacement after return, store pickup).
+/// Methods: simpanPengiriman(), perbaruiStatus(status)
+model Pengiriman {
+  idPengiriman     String           @id @default(cuid())
+  idPesanan        String
+  idStaff          String
+  jenisPengiriman  JenisPengiriman
+  nomorResi        String?
+  tanggalKirim     DateTime         @default(now())
+  statusPengiriman StatusPengiriman
+
+  pesanan Pesanan @relation(fields: [idPesanan], references: [idPesanan], onDelete: Cascade)
+  staff   AkunTim @relation("StaffPengiriman", fields: [idStaff], references: [idAkunTim])
+
+  @@index([idPesanan])
+}
+
+/// 13. KlaimRetur — Pesanan 1 ── 0..* KlaimRetur; KlaimRetur 0..1 ── 0..1 Refund (one-way, FK on Refund).
+/// Methods: ajukanKlaim(), cekBatasWaktu(), kirimResiRetur(resi), setujui(), tolak(catatan),
+///          simpanPemeriksaan(), kirimPengganti(resi), ajukanRefund()
+model KlaimRetur {
+  idKlaim                 String      @id @default(cuid())
+  idPesanan               String
+  idCustomer              String
+  idStaff                 String?
+  jenisKlaim              JenisKlaim
+  alasan                  String
+  fotoKlaim               String
+  ukuranPengganti         Decimal?
+  tanggalPengajuan        DateTime    @default(now())
+  statusKlaim             StatusKlaim @default(MenungguPengecekan)
+  resiRetur               String?
+  ongkirRetur             Decimal?
+  buktiOngkirRetur        String?
+  tanggalBarangDiterima   DateTime?
+  kriteriaBelumDipakai    Boolean?
+  kriteriaKelengkapan     Boolean?
+  kriteriaKondisiSesuai   Boolean?
+  kriteriaKerusakanProduk Boolean?
+  catatanPemeriksaan      String?
+  resiPengganti           String?
+  tanggalSelesai          DateTime?
+
+  pesanan        Pesanan          @relation(fields: [idPesanan], references: [idPesanan])
+  customer       Customer         @relation(fields: [idCustomer], references: [idCustomer])
+  staff          AkunTim?         @relation("StaffKlaim", fields: [idStaff], references: [idAkunTim], onDelete: SetNull)
+  refund         Refund?
+  qualityControl QualityControl[]
+
+  @@index([idPesanan])
+  @@index([statusKlaim])
+}
+
+/// 14. Komplain — general complaint; Komplain 0..1 ── 0..1 Refund (FK on Refund).
+/// Methods: ajukanKomplain(), jawabKomplain(jawaban, status), eskalasiKeOwner(idOwner),
+///          ajukanRefund(), selesaikanKomplain()
+model Komplain {
+  idKomplain        String           @id @default(cuid())
+  idCustomer        String
+  idPesanan         String?
+  idAdmin           String?
+  idOwner           String?
+  kategoriKomplain  KategoriKomplain
+  deskripsiKomplain String
+  buktiFoto         String?
+  jawabanTanggapan  String?
+  waktuTanggapan    DateTime?
+  statusKomplain    StatusKomplain   @default(Baru)
+  tanggalKomplain   DateTime         @default(now())
+  tanggalSelesai    DateTime?
+
+  customer Customer @relation(fields: [idCustomer], references: [idCustomer])
+  pesanan  Pesanan? @relation(fields: [idPesanan], references: [idPesanan], onDelete: SetNull)
+  admin    AkunTim? @relation("AdminKomplain", fields: [idAdmin], references: [idAkunTim], onDelete: SetNull)
+  owner    AkunTim? @relation("OwnerKomplain", fields: [idOwner], references: [idAkunTim], onDelete: SetNull)
+  refund   Refund?
+
+  @@index([statusKomplain])
+  @@index([idCustomer])
+}
+
+/// 15. Refund — from payment issues, a KlaimRetur (0..1) or a Komplain (0..1).
+/// Methods: buatRefund(sumber, nominal), selesaikanRefund()
+model Refund {
+  idRefund            String       @id @default(cuid())
+  idPesanan           String
+  idKlaim             String?      @unique
+  idKomplain          String?      @unique
+  idAdmin             String?
+  sumberRefund        SumberRefund
+  nominalRefund       Decimal
+  bankTujuan          String
+  noRekeningTujuan    String
+  namaPemilikRekening String
+  buktiTransferRefund String?
+  statusRefund        StatusRefund @default(MenungguRefund)
+  tanggalDiajukan     DateTime     @default(now())
+  tanggalSelesai      DateTime?
+
+  pesanan  Pesanan     @relation(fields: [idPesanan], references: [idPesanan])
+  klaim    KlaimRetur? @relation(fields: [idKlaim], references: [idKlaim], onDelete: SetNull)
+  komplain Komplain?   @relation(fields: [idKomplain], references: [idKomplain], onDelete: SetNull)
+  admin    AkunTim?    @relation("AdminRefund", fields: [idAdmin], references: [idAkunTim], onDelete: SetNull)
+
+  @@index([statusRefund])
+  @@index([idPesanan])
+}
+
+// =============================================================================
+// AREA 4 — AI Restock (Master–Detail), Kandidat Voting & Rekomendasi
+// =============================================================================
+
+/// 16. RencanaRestock — master output of MISSI Trend Radar (computed on-the-fly, no InsightTren table).
+/// Methods: buatRencanaRestock(), setujuiRencana(catatan), tolakRencana(catatan)
+model RencanaRestock {
+  idRencana        String        @id @default(cuid())
+  idOwner          String?
+  /// Date (stored as DateTime at 00:00)
+  periodeAnalisis  DateTime
+  statusRencana    StatusRencana @default(MenungguPersetujuan)
+  catatanOwner     String?
+  tanggalKeputusan DateTime?
+
+  owner  AkunTim?        @relation("OwnerRestock", fields: [idOwner], references: [idAkunTim], onDelete: SetNull)
+  detail DetailRestock[]
+
+  @@index([statusRencana])
+}
+
+/// 17. DetailRestock — composition of RencanaRestock (1 ◆── 1..*), one row per model × EU size.
+/// Methods: tambahItemRestock(), ubahJumlahDisetujui(qty)
+model DetailRestock {
+  idDetailRestock   String            @id @default(cuid())
+  idRencana         String
+  idProduk          String?
+  brand             String
+  namaModel         String
+  ukuran            Decimal
+  /// 0..100
+  hypeScore         Int
+  labelHype         LabelHype
+  stokTersedia      Int
+  rekomendasiJumlah Int
+  jumlahDisetujui   Int               @default(0)
+  statusItemRestock StatusItemRestock @default(Menunggu)
+
+  rencana RencanaRestock @relation(fields: [idRencana], references: [idRencana], onDelete: Cascade)
+  produk  Produk?        @relation(fields: [idProduk], references: [idProduk], onDelete: SetNull)
+
+  @@index([idRencana])
+}
+
+/// 18. KandidatVoting — Vote Drop candidate. Voting dates & status live here (no DropVoting table).
+/// Methods: getDataKandidatVoting(), buatKandidatVoting(), publikasikan(), tambahSuara(), tutupOtomatis()
+model KandidatVoting {
+  idKandidat     String       @id @default(cuid())
+  idAdmin        String
+  judulVoting    String
+  brand          String
+  namaModel      String
+  fotoKandidat   String
+  tanggalMulai   DateTime
+  tanggalSelesai DateTime
+  statusVoting   StatusVoting @default(Aktif)
+  jumlahVote     Int          @default(0)
+
+  admin AkunTim @relation("AdminVoting", fields: [idAdmin], references: [idAkunTim])
+  vote  Vote[]
+
+  @@index([statusVoting, tanggalSelesai])
+}
+
+/// 19. Vote — one vote per (idKandidat, idCustomer).
+/// Methods: kirimVote(), cekVoteGanda()
+model Vote {
+  idVote        String   @id @default(cuid())
+  idKandidat    String
+  idCustomer    String
+  ukuranDipilih Decimal
+  waktuVote     DateTime @default(now())
+
+  kandidat KandidatVoting @relation(fields: [idKandidat], references: [idKandidat], onDelete: Cascade)
+  customer Customer       @relation(fields: [idCustomer], references: [idCustomer], onDelete: Cascade)
+
+  @@unique([idKandidat, idCustomer])
+}
+
+/// 20. Rekomendasi — MISSI For You output per (Customer, Produk) with conversion tracking.
+/// Methods: hitungRekomendasi(), catatKlik(), catatPembelian()
+model Rekomendasi {
+  idRekomendasi   String   @id @default(cuid())
+  idCustomer      String
+  idProduk        String
+  skorRekomendasi Decimal
+  saranUkuran     String
+  tanggalDibuat   DateTime @default(now())
+  diklik          Boolean  @default(false)
+  dibeli          Boolean  @default(false)
+
+  customer Customer @relation(fields: [idCustomer], references: [idCustomer], onDelete: Cascade)
+  produk   Produk   @relation(fields: [idProduk], references: [idProduk], onDelete: Cascade)
+
+  @@index([idCustomer, tanggalDibuat])
+  @@index([idProduk])
+}
+
+// =============================================================================
+// AREA 5 — Kampanye (Promo Diskon, Loyalitas & Poin, Hadiah & Voucher, Referral)
+// =============================================================================
+
+/// 21. Kampanye — unified campaign (replaces ProgramLoyalitas), differentiated by tipeKampanye.
+/// Promo Diskon uses Terjadwal/Berjalan/Berakhir; the other types use Aktif/Nonaktif.
+/// Methods: buatKampanye(tipe), ubahKampanye(), validasiKodePromo(kode, subtotal),
+///          hitungPotongan(subtotal), hitungPoin(totalBayar), hitungBonusReferral(),
+///          tambahPemakaian(), kembalikanKuota()
+model Kampanye {
+  idKampanye        String         @id @default(cuid())
+  idPembuat         String
+  tipeKampanye      TipeKampanye
+  namaKampanye      String
+  deskripsiKampanye String
+  jenisPromo        JenisPromo?
+  nilaiPromo        Decimal?
+  kodePromo         String?        @unique
+  minimalBelanja    Decimal?
+  kuotaPromo        Int?
+  kuotaTerpakai     Int            @default(0)
+  nominalPerPoin    Decimal?
+  bonusPoinReferral Int?
+  /// days
+  masaBerlakuPoin   Int?
+  tanggalMulai      DateTime
+  tanggalSelesai    DateTime?
+  statusKampanye    StatusKampanye
+
+  pembuat        AkunTim          @relation("PembuatKampanye", fields: [idPembuat], references: [idAkunTim])
+  produkKampanye ProdukKampanye[]
+  targetKampanye TargetKampanye[]
+  tier           Tier[]
+  rewardVoucher  RewardVoucher[]
+  pesanan        Pesanan[]
+
+  @@index([tipeKampanye, statusKampanye])
+}
+
+/// 22. ProdukKampanye — composition of Kampanye (1 ◆── 0..*).
+/// Methods: tambahProdukKampanye()
+model ProdukKampanye {
+  idProdukKampanye String @id @default(cuid())
+  idKampanye       String
+  idProduk         String
+
+  kampanye Kampanye @relation(fields: [idKampanye], references: [idKampanye], onDelete: Cascade)
+  produk   Produk   @relation(fields: [idProduk], references: [idProduk], onDelete: Cascade)
+
+  @@unique([idKampanye, idProduk])
+}
+
+/// 23. TargetKampanye — composition of Kampanye (1 ◆── 0..*), AI-selected customer targets.
+/// Methods: kirimNotifikasiKampanye()
+model TargetKampanye {
+  idTarget         String           @id @default(cuid())
+  idKampanye       String
+  idCustomer       String
+  skorMinat        Decimal
+  statusNotifikasi StatusNotifikasi @default(BelumDikirim)
+
+  kampanye Kampanye @relation(fields: [idKampanye], references: [idKampanye], onDelete: Cascade)
+  customer Customer @relation(fields: [idCustomer], references: [idCustomer], onDelete: Cascade)
+
+  @@unique([idKampanye, idCustomer])
+}
+
+/// 24. Tier — composition of Kampanye (1 ◆── 0..*): Rookie / Regular / Sneakerhead.
+/// Methods: tentukanTier(jmlBeli)
+model Tier {
+  idTier       String @id @default(cuid())
+  idKampanye   String
+  namaTier     String
+  /// minimum number of completed orders within periodeHitung
+  minPembelian Int
+  /// months
+  periodeHitung Int
+  benefit      String
+
+  kampanye  Kampanye   @relation(fields: [idKampanye], references: [idKampanye], onDelete: Cascade)
+  customers Customer[]
+
+  @@unique([idKampanye, namaTier])
+}
+
+/// 25. RewardVoucher — composition of Kampanye (1 ◆── 0..*): rewards redeemable with points.
+/// Methods: tambahReward(), kurangiKuota()
+model RewardVoucher {
+  idReward           String       @id @default(cuid())
+  idKampanye         String
+  namaVoucher        String
+  jenisVoucher       JenisVoucher
+  nilaiPotongan      Decimal
+  poinDibutuhkan     Int
+  kuotaReward        Int
+  /// days
+  masaBerlakuVoucher Int
+  statusReward       StatusReward @default(Tersedia)
+
+  kampanye        Kampanye          @relation(fields: [idKampanye], references: [idKampanye], onDelete: Cascade)
+  voucherCustomer VoucherCustomer[]
+}
+
+/// 26. VoucherCustomer — a voucher owned by a customer (point redemption or admin gift).
+/// Methods: tukarPoin(), berikanHadiahVoucher(catatan), validasiVoucher(), klaim(), kembalikan()
+model VoucherCustomer {
+  idVoucher          String        @id @default(cuid())
+  idReward           String?
+  idCustomer         String
+  idAdminPemberi     String?
+  kodeVoucher        String        @unique
+  sumberVoucher      SumberVoucher
+  catatanPemberian   String?
+  tanggalDiperoleh   DateTime      @default(now())
+  tanggalKedaluwarsa DateTime
+  statusVoucher      StatusVoucher @default(SiapDiklaim)
+
+  reward        RewardVoucher? @relation(fields: [idReward], references: [idReward], onDelete: SetNull)
+  customer      Customer       @relation(fields: [idCustomer], references: [idCustomer], onDelete: Cascade)
+  adminPemberi  AkunTim?       @relation("AdminPemberiVoucher", fields: [idAdminPemberi], references: [idAkunTim], onDelete: SetNull)
+  pesanan       Pesanan[]
+  transaksiPoin TransaksiPoin?
+
+  @@index([idCustomer, statusVoucher])
+}
+
+/// 27. TransaksiPoin — MISSI Points ledger.
+/// Methods: catatTransaksi(), berikanPoinManual(jml, ket), beriBonusReferral(jml)
+model TransaksiPoin {
+  idTransaksiPoin  String             @id @default(cuid())
+  idCustomer       String
+  idPesanan        String?
+  idVoucher        String?            @unique
+  idAdminPemberi   String?
+  jenisTransaksi   JenisTransaksiPoin
+  /// positive = credit, negative = debit
+  jumlahPoin       Int
+  saldoSetelah     Int
+  keterangan       String?
+  tanggalTransaksi DateTime           @default(now())
+
+  customer     Customer         @relation(fields: [idCustomer], references: [idCustomer], onDelete: Cascade)
+  pesanan      Pesanan?         @relation(fields: [idPesanan], references: [idPesanan], onDelete: SetNull)
+  voucher      VoucherCustomer? @relation(fields: [idVoucher], references: [idVoucher], onDelete: SetNull)
+  adminPemberi AkunTim?         @relation("AdminPemberiPoin", fields: [idAdminPemberi], references: [idAkunTim], onDelete: SetNull)
+
+  @@index([idCustomer, tanggalTransaksi])
+}
