@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="Onitsuka Tiger Mexico 66 SD &#39;Kill Bill&#39;">
+  <defs>
+    <radialGradient id="aura" cx="50%" cy="55%" r="50%">
+      <stop offset="0%" stop-color="rgba(250,212,212,0.55)"/>
+      <stop offset="70%" stop-color="rgba(255,255,255,0)"/>
+    </radialGradient>
+    <pattern id="stitch" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M8 8 L16 16 M16 8 L8 16" stroke="#F3D6D6" stroke-width="1.2"/>
+    </pattern>
+  </defs>
+  <rect width="800" height="600" fill="#FFFFFF"/>
+  <rect width="800" height="600" fill="url(#stitch)" opacity="0.6"/>
+  <ellipse cx="400" cy="330" rx="330" ry="210" fill="url(#aura)"/>
+  <ellipse cx="400" cy="430" rx="250" ry="16" fill="#18181B" opacity="0.08"/>
+  <!-- sole -->
+  <path d="M150 390 Q150 425 190 428 L610 428 Q665 428 668 395 L668 378 L150 378 Z" fill="#FACC15" stroke="#18181B" stroke-width="3"/>
+  <path d="M150 400 L668 400" stroke="#18181B" stroke-width="2" stroke-dasharray="6 6" opacity="0.5"/>
+  <!-- upper -->
+  <path d="M160 378 C150 330 170 300 230 290 L330 270 C360 230 400 200 450 196 L520 196 C540 230 560 260 600 285 C650 305 668 335 668 378 Z" fill="#FACC15" stroke="#18181B" stroke-width="3"/>
+  <!-- toe cap & heel -->
+  <path d="M160 378 C152 340 175 312 230 302 L250 378 Z" fill="#18181B" opacity="0.9" stroke="#18181B" stroke-width="2"/>
+  <path d="M600 285 C650 305 668 335 668 378 L620 378 C622 340 610 310 590 290 Z" fill="#18181B" stroke="#18181B" stroke-width="2"/>
+  <!-- side stripe -->
+  <path d="M300 350 C380 300 470 280 560 300 C480 310 400 335 330 372 Z" fill="#18181B" stroke="#18181B" stroke-width="2"/>
+  <!-- laces -->
+  <g stroke="#18181B" stroke-width="3" stroke-linecap="round">
+    <path d="M360 250 L392 266"/><path d="M385 232 L417 248"/><path d="M410 216 L442 232"/><path d="M438 204 L470 218"/>
+  </g>
+  <!-- stitch marks -->
+  <g stroke="#C83232" stroke-width="2"><path d="M40 40 l12 12 M52 40 l-12 12"/><path d="M748 40 l12 12 M760 40 l-12 12"/><path d="M40 548 l12 12 M52 548 l-12 12"/><path d="M748 548 l12 12 M760 548 l-12 12"/></g>
+  <text x="400" y="500" text-anchor="middle" font-family="'Plus Jakarta Sans', Arial, sans-serif" font-size="28" font-weight="800" letter-spacing="2" fill="#18181B">ONITSUKA TIGER</text>
+  <text x="400" y="535" text-anchor="middle" font-family="'JetBrains Mono', monospace" font-size="20" fill="#52525B">Mexico 66 SD &#39;Kill Bill&#39;</text>
+</svg>

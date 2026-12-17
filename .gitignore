@@ -1,0 +1,24 @@
+# dependencies
+node_modules/
+
+# next.js
+.next/
+out/
+next-env.d.ts
+*.tsbuildinfo
+
+# env
+.env
+.env*.local
+
+# database
+prisma/*.db
+prisma/*.db-journal
+
+# runtime uploads (seed placeholders in public/uploads/seed are committed)
+public/uploads/*
+!public/uploads/seed/
+
+# misc
+.DS_Store
+npm-debug.log*
